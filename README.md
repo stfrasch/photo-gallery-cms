@@ -1,6 +1,6 @@
 # Atelier — photo gallery CMS
 
-A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-first layout. The public site includes gallery collections and Impressum/Datenschutz pages; the private studio lets you create galleries, upload photos, and edit those legal pages.
+A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-first layout. The public site includes gallery collections and Impressum/Datenschutz pages; the private studio lets you create galleries, upload and delete photos, and edit those legal pages. Click a gallery photo to view it enlarged.
 
 ## Requirements
 

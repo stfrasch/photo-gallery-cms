@@ -116,6 +116,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = $exception->getMessage();
             }
         }
+    } elseif (is_admin() && $action === 'delete_photo') {
+        $photoId = filter_var($_POST['photo_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($photoId === false || $photoId === null || $photoId < 1) {
+            $error = 'Choose a valid photo to delete.';
+        } else {
+            $statement = $pdo->prepare('SELECT filename FROM photos WHERE id = ?');
+            $statement->execute([$photoId]);
+            $filename = $statement->fetchColumn();
+
+            if ($filename === false) {
+                $error = 'That photo could not be found.';
+            } elseif (!preg_match('/\A[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $filename)) {
+                $error = 'The photo has an invalid filename and could not be deleted.';
+            } else {
+                $statement = $pdo->prepare('DELETE FROM photos WHERE id = ?');
+                $statement->execute([$photoId]);
+                $filePath = __DIR__ . '/uploads/' . $filename;
+                if (is_file($filePath) && !unlink($filePath)) {
+                    $error = 'The photo was removed from the gallery, but its image file could not be deleted from uploads/.';
+                } else {
+                    $notice = 'Photo deleted.';
+                }
+            }
+        }
     } elseif (is_admin() && $action === 'save_page') {
         $slug = (string) ($_POST['slug'] ?? '');
         $title = trim((string) ($_POST['title'] ?? ''));
@@ -137,6 +161,11 @@ if (is_admin()) {
         'SELECT g.id, g.title, COUNT(p.id) AS photo_count FROM galleries g
          LEFT JOIN photos p ON p.gallery_id = g.id GROUP BY g.id ORDER BY g.created_at DESC'
     )->fetchAll();
+    $photosByGallery = [];
+    $photoRows = $pdo->query('SELECT id, gallery_id, filename, caption FROM photos ORDER BY id DESC')->fetchAll();
+    foreach ($photoRows as $photo) {
+        $photosByGallery[(int) $photo['gallery_id']][] = $photo;
+    }
     $pages = $pdo->query('SELECT slug, title, body FROM pages ORDER BY slug')->fetchAll();
 }
 ?>
@@ -214,7 +243,29 @@ if (is_admin()) {
         <p class="eyebrow">YOUR ARCHIVE</p><h2>All galleries <span class="count-pill"><?= count($galleries) ?></span></h2>
         <?php if ($galleries): ?>
           <?php foreach ($galleries as $item): ?>
-            <div class="collection-row"><div><strong><?= h($item['title']) ?></strong><span><?= (int) $item['photo_count'] ?> photographs</span></div><a href="index.php?gallery=<?= (int) $item['id'] ?>">View gallery ↗</a></div>
+            <div class="collection-entry">
+              <div class="collection-row"><div><strong><?= h($item['title']) ?></strong><span><?= (int) $item['photo_count'] ?> photographs</span></div><a href="index.php?gallery=<?= (int) $item['id'] ?>">View gallery ↗</a></div>
+              <details class="gallery-photo-manager">
+                <summary>Manage photos</summary>
+                <?php if (!empty($photosByGallery[(int) $item['id']])): ?>
+                  <div class="admin-photo-grid">
+                    <?php foreach ($photosByGallery[(int) $item['id']] as $photo): ?>
+                      <div class="admin-photo">
+                        <img src="<?= h('uploads/' . $photo['filename']) ?>" alt="<?= h($photo['caption'] ?: $item['title']) ?>" loading="lazy">
+                        <form method="post" onsubmit="return confirm('Delete this photo permanently?');">
+                          <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+                          <input type="hidden" name="action" value="delete_photo">
+                          <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
+                          <button class="button button-outline button-delete" type="submit">Delete photo</button>
+                        </form>
+                      </div>
+                    <?php endforeach; ?>
+                  </div>
+                <?php else: ?>
+                  <p class="muted-copy">This gallery has no photos to manage.</p>
+                <?php endif; ?>
+              </details>
+            </div>
           <?php endforeach; ?>
         <?php else: ?><p class="muted-copy">Your first collection is just a moment away.</p><?php endif; ?>
       </section>

@@ -81,11 +81,19 @@ if ($galleryNotFound) {
         <section class="photo-grid detail-grid" aria-label="Photos">
           <?php foreach ($photos as $photo): ?>
             <figure class="photo">
-              <img src="<?= h('uploads/' . $photo['filename']) ?>" alt="<?= h($photo['caption'] ?: $gallery['title']) ?>" loading="lazy">
+              <a class="photo-viewer-trigger" href="<?= h('uploads/' . $photo['filename']) ?>" data-caption="<?= h($photo['caption'] ?: $gallery['title']) ?>" aria-label="Enlarge photo: <?= h($photo['caption'] ?: $gallery['title']) ?>">
+                <img src="<?= h('uploads/' . $photo['filename']) ?>" alt="<?= h($photo['caption'] ?: $gallery['title']) ?>" loading="lazy">
+              </a>
               <?php if ($photo['caption'] !== ''): ?><figcaption><?= h($photo['caption']) ?></figcaption><?php endif; ?>
             </figure>
           <?php endforeach; ?>
         </section>
+        <dialog class="photo-viewer" aria-label="Enlarged photo">
+          <button class="photo-viewer-close" type="button" aria-label="Close enlarged photo">×</button>
+          <img class="photo-viewer-image" alt="">
+          <p class="photo-viewer-caption"></p>
+        </dialog>
+        <script src="assets/gallery.js" defer></script>
       <?php else: ?>
         <p class="empty-state">This story is waiting for its first photographs.</p>
       <?php endif; ?>
