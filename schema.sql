@@ -34,6 +34,27 @@ CREATE TABLE IF NOT EXISTS pages (
   body MEDIUMTEXT NOT NULL
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS site_settings (
+  setting_key VARCHAR(60) NOT NULL PRIMARY KEY,
+  setting_value MEDIUMTEXT NOT NULL
+) ENGINE=InnoDB;
+
 INSERT IGNORE INTO pages (slug, title, body) VALUES
   ('impressum', 'Impressum', 'Please add your legally required provider details here before publishing.'),
   ('datenschutz', 'Datenschutzerklärung', 'Please add your privacy information here before publishing.');
+
+INSERT IGNORE INTO site_settings (setting_key, setting_value) VALUES
+  ('brand_mark', 'A'),
+  ('brand_name', 'ATELIER'),
+  ('brand_subtitle', 'PHOTOGRAPHY'),
+  ('logo_image', ''),
+  ('hero_eyebrow', 'A COLLECTION OF MOMENTS'),
+  ('hero_title', 'Stories told
+in light.'),
+  ('hero_intro', 'Photographs, places and the little details worth remembering.'),
+  ('hero_cta', 'Explore the collection'),
+  ('hero_caption', 'COLLECTED IN THE MOMENT — EST. 2024'),
+  ('hero_image', ''),
+  ('hero_image_alt', 'Abstract warm-toned photographic landscape'),
+  ('footer_text', 'Made of moments, kept in light.'),
+  ('dark_mode', '0');

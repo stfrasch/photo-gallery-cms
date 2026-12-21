@@ -1,10 +1,12 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/config.php';
+require __DIR__ . '/site_settings.php';
 
 $error = '';
 $notice = '';
 $adminCount = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+$settings = get_site_settings($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
@@ -151,9 +153,134 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $statement->execute([$title, $body, $slug]);
             $notice = 'Page saved.';
         }
+    } elseif (is_admin() && $action === 'save_landing_settings') {
+        $readText = static function (string $key): string {
+            $value = $_POST[$key] ?? '';
+
+            return is_string($value) ? trim($value) : '';
+        };
+        $values = [
+            'brand_mark' => $readText('brand_mark'),
+            'brand_name' => $readText('brand_name'),
+            'brand_subtitle' => $readText('brand_subtitle'),
+            'hero_eyebrow' => $readText('hero_eyebrow'),
+            'hero_title' => $readText('hero_title'),
+            'hero_intro' => $readText('hero_intro'),
+            'hero_cta' => $readText('hero_cta'),
+            'hero_caption' => $readText('hero_caption'),
+            'hero_image_alt' => $readText('hero_image_alt'),
+            'footer_text' => $readText('footer_text'),
+            'dark_mode' => ($_POST['dark_mode'] ?? '') === '1' ? '1' : '0',
+        ];
+        if (
+            mb_strlen($values['brand_mark']) < 1 || mb_strlen($values['brand_mark']) > 4
+            || mb_strlen($values['brand_name']) < 2 || mb_strlen($values['brand_name']) > 50
+            || mb_strlen($values['brand_subtitle']) > 60
+            || mb_strlen($values['hero_eyebrow']) > 80
+            || $values['hero_title'] === '' || mb_strlen($values['hero_title']) > 160
+            || mb_strlen($values['hero_intro']) > 500
+            || $values['hero_cta'] === '' || mb_strlen($values['hero_cta']) > 60
+            || mb_strlen($values['hero_caption']) > 120
+            || mb_strlen($values['hero_image_alt']) > 200
+            || mb_strlen($values['footer_text']) > 160
+        ) {
+            $error = 'Please check the branding and landing page text lengths.';
+        } else {
+            save_site_settings($pdo, $values);
+            $notice = 'Landing page and appearance settings saved.';
+        }
+    } elseif (is_admin() && $action === 'upload_site_image') {
+        $targets = [
+            'logo' => ['key' => 'logo_image', 'prefix' => 'logo', 'label' => 'Logo'],
+            'hero' => ['key' => 'hero_image', 'prefix' => 'hero', 'label' => 'Landing image'],
+        ];
+        $targetName = $_POST['image_target'] ?? '';
+        $target = is_string($targetName) ? ($targets[$targetName] ?? null) : null;
+        $file = $_FILES['site_image'] ?? null;
+
+        if (!$target) {
+            $error = 'Choose a valid image type to upload.';
+        } elseif (
+            !is_array($file)
+            || !is_string($file['tmp_name'] ?? null)
+            || !is_int($file['error'] ?? null)
+            || $file['error'] !== UPLOAD_ERR_OK
+        ) {
+            $error = 'Choose an image and make sure it uploads successfully.';
+        } elseif (!is_int($file['size'] ?? null) || $file['size'] < 0 || $file['size'] > 12 * 1024 * 1024) {
+            $error = 'The image must be smaller than 12 MB.';
+        } else {
+            $allowedTypes = [
+                'image/jpeg' => 'jpg',
+                'image/png' => 'png',
+                'image/webp' => 'webp',
+                'image/gif' => 'gif',
+            ];
+            $mimeType = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+            if (!isset($allowedTypes[$mimeType])) {
+                $error = 'Only JPEG, PNG, WebP, and GIF images are supported.';
+            } else {
+                $uploadDirectory = __DIR__ . '/uploads';
+                if (!is_dir($uploadDirectory) && !mkdir($uploadDirectory, 0755, true) && !is_dir($uploadDirectory)) {
+                    throw new RuntimeException('The uploads directory could not be created.');
+                }
+
+                $filename = $target['prefix'] . '-' . bin2hex(random_bytes(16)) . '.' . $allowedTypes[$mimeType];
+                $filePath = $uploadDirectory . '/' . $filename;
+                if (!move_uploaded_file($file['tmp_name'], $filePath)) {
+                    $error = 'The image could not be saved. Check write permissions on uploads/.';
+                } else {
+                    $previousFilename = $settings[$target['key']];
+                    try {
+                        save_site_settings($pdo, [$target['key'] => $filename]);
+                    } catch (Throwable $exception) {
+                        if (is_file($filePath) && !unlink($filePath)) {
+                            error_log('Could not remove an unreferenced landing page image after a settings save failed.');
+                        }
+                        throw $exception;
+                    }
+
+                    $pattern = '/\A' . preg_quote($target['prefix'], '/') . '-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/';
+                    $previousPath = $uploadDirectory . '/' . $previousFilename;
+                    if (
+                        preg_match($pattern, $previousFilename)
+                        && is_file($previousPath)
+                        && !unlink($previousPath)
+                    ) {
+                        $error = $target['label'] . ' updated, but the previous image could not be removed from uploads/.';
+                    } else {
+                        $notice = $target['label'] . ' updated.';
+                    }
+                }
+            }
+        }
+    } elseif (is_admin() && $action === 'remove_site_image') {
+        $targets = [
+            'logo' => ['key' => 'logo_image', 'prefix' => 'logo', 'label' => 'Logo'],
+            'hero' => ['key' => 'hero_image', 'prefix' => 'hero', 'label' => 'Landing image'],
+        ];
+        $targetName = $_POST['image_target'] ?? '';
+        $target = is_string($targetName) ? ($targets[$targetName] ?? null) : null;
+
+        if (!$target) {
+            $error = 'Choose a valid image to remove.';
+        } elseif ($settings[$target['key']] === '') {
+            $error = 'There is no custom ' . strtolower($target['label']) . ' to remove.';
+        } else {
+            $filename = $settings[$target['key']];
+            save_site_settings($pdo, [$target['key'] => '']);
+            $pattern = '/\A' . preg_quote($target['prefix'], '/') . '-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/';
+            $filePath = __DIR__ . '/uploads/' . $filename;
+            if (preg_match($pattern, $filename) && is_file($filePath) && !unlink($filePath)) {
+                $error = $target['label'] . ' removed from the website, but its file could not be deleted from uploads/.';
+            } else {
+                $notice = $target['label'] . ' removed.';
+            }
+        }
     }
 }
 
+$settings = get_site_settings($pdo);
 $galleries = [];
 $pages = [];
 if (is_admin()) {
@@ -174,12 +301,19 @@ if (is_admin()) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><?= $adminCount === 0 ? 'Set up your gallery' : 'Studio dashboard' ?> — Atelier</title>
+  <title><?= $adminCount === 0 ? 'Set up your gallery' : 'Studio dashboard' ?> — <?= h($settings['brand_name']) ?></title>
   <link rel="stylesheet" href="assets/style.css">
 </head>
-<body class="admin-body">
+<body class="admin-body<?= $settings['dark_mode'] === '1' ? ' theme-dark' : '' ?>">
   <header class="site-header admin-header">
-    <a class="brand" href="index.php"><span class="brand-mark">A</span><span>ATELIER <small>STUDIO</small></span></a>
+    <a class="brand" href="index.php">
+      <?php if (preg_match('/\Alogo-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['logo_image'])): ?>
+        <img class="brand-image" src="<?= h('uploads/' . $settings['logo_image']) ?>" alt="">
+      <?php else: ?>
+        <span class="brand-mark"><?= h($settings['brand_mark']) ?></span>
+      <?php endif; ?>
+      <span><?= h($settings['brand_name']) ?> <small><?= h($settings['brand_subtitle']) ?></small></span>
+    </a>
     <a class="back-link" href="index.php">← View website</a>
   </header>
   <main class="admin-main">
@@ -284,8 +418,82 @@ if (is_admin()) {
           </form>
         <?php endforeach; ?>
       </section>
+
+      <section class="admin-card site-appearance">
+        <p class="eyebrow">04 — YOUR WEBSITE</p><h2>Landing page &amp; appearance</h2>
+        <p class="muted-copy">Customize your public branding, landing page copy, images, and color theme.</p>
+        <form method="post" class="form-stack">
+          <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+          <input type="hidden" name="action" value="save_landing_settings">
+          <div class="branding-fields">
+            <label>Logo mark<input name="brand_mark" value="<?= h($settings['brand_mark']) ?>" maxlength="4" required></label>
+            <label>Brand name<input name="brand_name" value="<?= h($settings['brand_name']) ?>" maxlength="50" required></label>
+          </div>
+          <label>Brand subtitle<input name="brand_subtitle" value="<?= h($settings['brand_subtitle']) ?>" maxlength="60"></label>
+          <label>Landing page eyebrow<input name="hero_eyebrow" value="<?= h($settings['hero_eyebrow']) ?>" maxlength="80"></label>
+          <label>Landing page headline<textarea name="hero_title" rows="2" maxlength="160" required><?= h($settings['hero_title']) ?></textarea></label>
+          <label>Landing page description<textarea name="hero_intro" rows="3" maxlength="500"><?= h($settings['hero_intro']) ?></textarea></label>
+          <label>Collection link text<input name="hero_cta" value="<?= h($settings['hero_cta']) ?>" maxlength="60" required></label>
+          <label>Image caption<input name="hero_caption" value="<?= h($settings['hero_caption']) ?>" maxlength="120"></label>
+          <label>Hero image description for screen readers<input name="hero_image_alt" value="<?= h($settings['hero_image_alt']) ?>" maxlength="200"></label>
+          <label>Footer message<input name="footer_text" value="<?= h($settings['footer_text']) ?>" maxlength="160"></label>
+          <label class="checkbox-label"><input type="checkbox" name="dark_mode" value="1" <?= $settings['dark_mode'] === '1' ? 'checked' : '' ?>> Enable dark mode across the website and studio</label>
+          <button class="button button-dark" type="submit">Save appearance settings</button>
+        </form>
+
+        <div class="appearance-images">
+          <section class="appearance-image">
+            <h3>Logo image</h3>
+            <?php if (preg_match('/\Alogo-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['logo_image'])): ?>
+              <img class="appearance-image-preview logo-preview" src="<?= h('uploads/' . $settings['logo_image']) ?>" alt="Current custom logo">
+            <?php else: ?>
+              <p class="muted-copy">No custom logo image uploaded. The logo mark and brand text are shown instead.</p>
+            <?php endif; ?>
+            <form method="post" enctype="multipart/form-data" class="form-stack">
+              <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+              <input type="hidden" name="action" value="upload_site_image">
+              <input type="hidden" name="image_target" value="logo">
+              <label>Upload logo<input type="file" name="site_image" accept="image/jpeg,image/png,image/webp,image/gif" required></label>
+              <p class="field-help">JPEG, PNG, WebP or GIF · up to 12 MB</p>
+              <button class="button button-outline" type="submit">Upload logo</button>
+            </form>
+            <?php if ($settings['logo_image'] !== ''): ?>
+              <form method="post" class="remove-image-form" onsubmit="return confirm('Remove the custom logo image?');">
+                <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+                <input type="hidden" name="action" value="remove_site_image">
+                <input type="hidden" name="image_target" value="logo">
+                <button class="button button-outline" type="submit">Remove logo image</button>
+              </form>
+            <?php endif; ?>
+          </section>
+          <section class="appearance-image">
+            <h3>Landing page picture</h3>
+            <?php if (preg_match('/\Ahero-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['hero_image'])): ?>
+              <img class="appearance-image-preview hero-preview" src="<?= h('uploads/' . $settings['hero_image']) ?>" alt="Current landing page image">
+            <?php else: ?>
+              <p class="muted-copy">No custom landing picture uploaded. The illustrated background is shown instead.</p>
+            <?php endif; ?>
+            <form method="post" enctype="multipart/form-data" class="form-stack">
+              <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+              <input type="hidden" name="action" value="upload_site_image">
+              <input type="hidden" name="image_target" value="hero">
+              <label>Upload landing picture<input type="file" name="site_image" accept="image/jpeg,image/png,image/webp,image/gif" required></label>
+              <p class="field-help">JPEG, PNG, WebP or GIF · up to 12 MB</p>
+              <button class="button button-outline" type="submit">Upload picture</button>
+            </form>
+            <?php if ($settings['hero_image'] !== ''): ?>
+              <form method="post" class="remove-image-form" onsubmit="return confirm('Remove the landing page picture?');">
+                <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+                <input type="hidden" name="action" value="remove_site_image">
+                <input type="hidden" name="image_target" value="hero">
+                <button class="button button-outline" type="submit">Remove landing picture</button>
+              </form>
+            <?php endif; ?>
+          </section>
+        </div>
+      </section>
     <?php endif; ?>
   </main>
-  <footer class="site-footer admin-footer"><a href="index.php">← Back to Atelier</a><span>ATELIER STUDIO</span></footer>
+  <footer class="site-footer admin-footer"><a href="index.php">← Back to <?= h($settings['brand_name']) ?></a><span><?= h($settings['brand_name']) ?> STUDIO</span></footer>
 </body>
 </html>

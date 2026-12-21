@@ -1,6 +1,6 @@
 # Atelier — photo gallery CMS
 
-A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-first layout. The public site includes gallery collections and Impressum/Datenschutz pages; the private studio lets you create galleries, upload and delete photos, and edit those legal pages. Click a gallery photo to view it enlarged.
+A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-first layout. The public site includes gallery collections and Impressum/Datenschutz pages; the private studio lets you create galleries, upload and delete photos, edit those legal pages, and configure the landing page and site appearance. Click a gallery photo to view it enlarged.
 
 ## Requirements
 
@@ -15,6 +15,8 @@ A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-fi
    ```sh
    mysql -u root -p < schema.sql
    ```
+
+   After updating an existing installation, run this script again to add new tables and default settings. Its `IF NOT EXISTS` and `INSERT IGNORE` statements preserve existing data and custom settings.
 
 2. Set database connection environment variables for PHP:
 
@@ -31,7 +33,7 @@ A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-fi
 
    Configure PHP to allow the app's upload limits (for example `upload_max_filesize=12M`, `post_max_size=250M`, and `max_file_uploads=20`). PHP's defaults are often lower than the app-level limits.
 
-4. Open `admin.php`. On first visit, create the initial administrator account with a password of at least 12 characters. The account-creation form is only available while the users table is empty. Sign in afterward to manage galleries and page content.
+4. Open `admin.php`. On first visit, create the initial administrator account with a password of at least 12 characters. The account-creation form is only available while the users table is empty. Sign in afterward to manage galleries, landing page content and images, branding, dark mode, and page content. The **Landing page & appearance** panel controls the hero copy and picture, logo and brand text, footer message, and site-wide dark mode.
 
 5. Add your actual Impressum and Datenschutzerklärung content in the dashboard before publishing. The starter text is a reminder, not legal advice.
 

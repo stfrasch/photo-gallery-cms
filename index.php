@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/config.php';
+require __DIR__ . '/site_settings.php';
+
+$settings = get_site_settings($pdo);
+$logoImage = preg_match('/\Alogo-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['logo_image']) ? $settings['logo_image'] : '';
+$heroImage = preg_match('/\Ahero-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['hero_image']) ? $settings['hero_image'] : '';
 
 $pageSlug = $_GET['page'] ?? '';
 $galleryId = filter_input(INPUT_GET, 'gallery', FILTER_VALIDATE_INT);
@@ -45,12 +50,19 @@ if ($galleryNotFound) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5f1">
-  <title><?= h($pageTitle) ?> — Atelier</title>
+  <title><?= h($pageTitle) ?> — <?= h($settings['brand_name']) ?></title>
   <link rel="stylesheet" href="assets/style.css">
 </head>
-<body>
+<body class="<?= $settings['dark_mode'] === '1' ? 'theme-dark' : '' ?>">
   <header class="site-header">
-    <a class="brand" href="index.php"><span class="brand-mark">A</span><span>ATELIER <small>PHOTOGRAPHY</small></span></a>
+    <a class="brand" href="index.php">
+      <?php if ($logoImage !== ''): ?>
+        <img class="brand-image" src="<?= h('uploads/' . $logoImage) ?>" alt="">
+      <?php else: ?>
+        <span class="brand-mark"><?= h($settings['brand_mark']) ?></span>
+      <?php endif; ?>
+      <span><?= h($settings['brand_name']) ?> <small><?= h($settings['brand_subtitle']) ?></small></span>
+    </a>
     <nav aria-label="Main navigation">
       <a href="index.php">Stories</a>
       <a href="index.php?page=impressum">Impressum</a>
@@ -102,13 +114,16 @@ if ($galleryNotFound) {
     <?php else: ?>
       <section class="hero">
         <div class="hero-copy">
-          <p class="eyebrow">A COLLECTION OF MOMENTS</p>
-          <h1>Stories told<br>in <em>light.</em></h1>
-          <p class="intro">Photographs, places and the little details worth remembering.</p>
-          <a class="text-link" href="#stories">Explore the collection <span aria-hidden="true">↓</span></a>
+          <p class="eyebrow"><?= h($settings['hero_eyebrow']) ?></p>
+          <h1><?= nl2br(h($settings['hero_title'])) ?></h1>
+          <p class="intro"><?= nl2br(h($settings['hero_intro'])) ?></p>
+          <a class="text-link" href="#stories"><?= h($settings['hero_cta']) ?> <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="hero-image" role="img" aria-label="Abstract warm-toned photographic landscape">
-          <span class="hero-caption">COLLECTED IN THE MOMENT — EST. 2024</span>
+        <div class="hero-image"<?= $heroImage === '' ? ' role="img" aria-label="' . h($settings['hero_image_alt']) . '"' : '' ?>>
+          <?php if ($heroImage !== ''): ?>
+            <img class="hero-image-photo" src="<?= h('uploads/' . $heroImage) ?>" alt="<?= h($settings['hero_image_alt']) ?>">
+          <?php endif; ?>
+          <span class="hero-caption"><?= h($settings['hero_caption']) ?></span>
         </div>
         <span class="hero-index">01 / COLLECTION</span>
       </section>
@@ -143,8 +158,15 @@ if ($galleryNotFound) {
   </main>
 
   <footer class="site-footer">
-    <a class="brand" href="index.php"><span class="brand-mark">A</span><span>ATELIER <small>PHOTOGRAPHY</small></span></a>
-    <p>Made of moments, kept in light.</p>
+    <a class="brand" href="index.php">
+      <?php if ($logoImage !== ''): ?>
+        <img class="brand-image" src="<?= h('uploads/' . $logoImage) ?>" alt="">
+      <?php else: ?>
+        <span class="brand-mark"><?= h($settings['brand_mark']) ?></span>
+      <?php endif; ?>
+      <span><?= h($settings['brand_name']) ?> <small><?= h($settings['brand_subtitle']) ?></small></span>
+    </a>
+    <p><?= h($settings['footer_text']) ?></p>
     <div><a href="index.php?page=impressum">Impressum</a><a href="index.php?page=datenschutz">Datenschutz</a></div>
   </footer>
 </body>
