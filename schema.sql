@@ -47,6 +47,7 @@ INSERT IGNORE INTO site_settings (setting_key, setting_value) VALUES
   ('brand_mark', 'A'),
   ('brand_name', 'ATELIER'),
   ('brand_subtitle', 'PHOTOGRAPHY'),
+  ('show_sign_in_link', '1'),
   ('logo_image', ''),
   ('hero_eyebrow', 'A COLLECTION OF MOMENTS'),
   ('hero_title', 'Stories told

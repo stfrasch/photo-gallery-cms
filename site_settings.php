@@ -9,6 +9,7 @@ function get_site_settings(PDO $pdo): array
         'brand_mark' => 'A',
         'brand_name' => 'ATELIER',
         'brand_subtitle' => 'PHOTOGRAPHY',
+        'show_sign_in_link' => '1',
         'logo_image' => '',
         'hero_eyebrow' => 'A COLLECTION OF MOMENTS',
         'hero_title' => "Stories told\nin light.",

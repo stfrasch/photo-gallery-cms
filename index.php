@@ -68,7 +68,9 @@ if ($galleryNotFound) {
       <a href="index.php">Stories</a>
       <a href="index.php?page=impressum">Impressum</a>
       <a href="index.php?page=datenschutz">Datenschutz</a>
-      <a class="nav-admin" href="admin.php">Sign in <span aria-hidden="true">↗</span></a>
+      <?php if ($settings['show_sign_in_link'] === '1'): ?>
+        <a class="nav-admin" href="admin.php">Sign in <span aria-hidden="true">↗</span></a>
+      <?php endif; ?>
     </nav>
   </header>
 

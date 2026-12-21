@@ -9,6 +9,18 @@ session_set_cookie_params([
 ]);
 session_start();
 
+$now = time();
+if (isset($_SESSION['admin_id'])) {
+    $lastActivity = $_SESSION['last_activity'] ?? null;
+    if (!is_int($lastActivity) || $lastActivity > $now || $now - $lastActivity >= 300) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        $_SESSION['session_expired'] = true;
+    } else {
+        $_SESSION['last_activity'] = $now;
+    }
+}
+
 $dbHost = getenv('DB_HOST') ?: '127.0.0.1';
 $dbName = getenv('DB_NAME') ?: 'atelier_gallery';
 $dbUser = getenv('DB_USER') ?: 'root';

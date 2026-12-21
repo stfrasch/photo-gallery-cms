@@ -5,6 +5,13 @@ require __DIR__ . '/site_settings.php';
 
 $error = '';
 $notice = '';
+if (!empty($_SESSION['session_expired']) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    redirect('admin.php');
+}
+if (!empty($_SESSION['session_expired'])) {
+    $notice = 'You have been signed out after five minutes of inactivity.';
+    unset($_SESSION['session_expired']);
+}
 $adminCount = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
 $settings = get_site_settings($pdo);
 
@@ -23,6 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
             $_SESSION['admin_id'] = (int) $pdo->lastInsertId();
             $_SESSION['admin_name'] = $username;
+            $_SESSION['last_activity'] = time();
+            unset($_SESSION['session_expired']);
             redirect('admin.php');
         }
     } elseif ($action === 'login' && $adminCount > 0) {
@@ -33,6 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
             $_SESSION['admin_id'] = (int) $user['id'];
             $_SESSION['admin_name'] = $user['username'];
+            $_SESSION['last_activity'] = time();
+            unset($_SESSION['session_expired']);
             redirect('admin.php');
         }
         $error = 'That username and password combination was not recognized.';
@@ -163,6 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'brand_mark' => $readText('brand_mark'),
             'brand_name' => $readText('brand_name'),
             'brand_subtitle' => $readText('brand_subtitle'),
+            'show_sign_in_link' => ($_POST['show_sign_in_link'] ?? '') === '1' ? '1' : '0',
             'hero_eyebrow' => $readText('hero_eyebrow'),
             'hero_title' => $readText('hero_title'),
             'hero_intro' => $readText('hero_intro'),
@@ -431,6 +443,7 @@ if (is_admin()) {
             <label>Brand name<input name="brand_name" value="<?= h($settings['brand_name']) ?>" maxlength="50" required></label>
           </div>
           <label>Brand subtitle<input name="brand_subtitle" value="<?= h($settings['brand_subtitle']) ?>" maxlength="60"></label>
+          <label class="checkbox-label"><input type="checkbox" name="show_sign_in_link" value="1" <?= $settings['show_sign_in_link'] === '1' ? 'checked' : '' ?>> Show the Sign in link in the public navigation</label>
           <label>Landing page eyebrow<input name="hero_eyebrow" value="<?= h($settings['hero_eyebrow']) ?>" maxlength="80"></label>
           <label>Landing page headline<textarea name="hero_title" rows="2" maxlength="160" required><?= h($settings['hero_title']) ?></textarea></label>
           <label>Landing page description<textarea name="hero_intro" rows="3" maxlength="500"><?= h($settings['hero_intro']) ?></textarea></label>
