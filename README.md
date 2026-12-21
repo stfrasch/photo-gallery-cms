@@ -1,0 +1,44 @@
+# Atelier — photo gallery CMS
+
+A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-first layout. The public site includes gallery collections and Impressum/Datenschutz pages; the private studio lets you create galleries, upload photos, and edit those legal pages.
+
+## Requirements
+
+- PHP 8.1+ with PDO MySQL, Fileinfo, and mbstring extensions
+- MySQL 5.7+ or MariaDB 10.3+
+- A web server configured to serve this folder, with write access to `uploads/`
+
+## Setup
+
+1. Create a database and tables by importing `schema.sql`:
+
+   ```sh
+   mysql -u root -p < schema.sql
+   ```
+
+2. Set database connection environment variables for PHP:
+
+   ```text
+   DB_HOST=127.0.0.1
+   DB_NAME=atelier_gallery
+   DB_USER=your_database_user
+   DB_PASSWORD=your_database_password
+   ```
+
+   The defaults are `127.0.0.1`, `atelier_gallery`, `root`, and an empty password. Change these for any public installation.
+
+3. Ensure `uploads/` is writable by the PHP/web-server user. The included `.htaccess` prevents uploaded scripts from being served as executable PHP when using Apache.
+
+   Configure PHP to allow the app's upload limits (for example `upload_max_filesize=12M`, `post_max_size=250M`, and `max_file_uploads=20`). PHP's defaults are often lower than the app-level limits.
+
+4. Open `admin.php`. On first visit, create the initial administrator account with a password of at least 12 characters. The account-creation form is only available while the users table is empty. Sign in afterward to manage galleries and page content.
+
+5. Add your actual Impressum and Datenschutzerklärung content in the dashboard before publishing. The starter text is a reminder, not legal advice.
+
+For local development, PHP's built-in server can be used from this directory:
+
+```sh
+php -S 127.0.0.1:8000
+```
+
+The database must be available and configured before opening the site. Uploads are limited to 20 images per request and 12 MB per image; supported formats are JPEG, PNG, WebP, and GIF.

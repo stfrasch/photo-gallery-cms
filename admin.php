@@ -1,0 +1,240 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/config.php';
+
+$error = '';
+$notice = '';
+$adminCount = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
+    $action = $_POST['action'] ?? '';
+
+    if ($action === 'setup' && $adminCount === 0) {
+        $username = trim((string) ($_POST['username'] ?? ''));
+        $password = (string) ($_POST['password'] ?? '');
+        if (mb_strlen($username) < 3 || strlen($password) < 12) {
+            $error = 'Choose a username of at least 3 characters and a password of at least 12 characters.';
+        } else {
+            $statement = $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
+            $statement->execute([$username, password_hash($password, PASSWORD_DEFAULT)]);
+            session_regenerate_id(true);
+            $_SESSION['admin_id'] = (int) $pdo->lastInsertId();
+            $_SESSION['admin_name'] = $username;
+            redirect('admin.php');
+        }
+    } elseif ($action === 'login' && $adminCount > 0) {
+        $statement = $pdo->prepare('SELECT id, username, password_hash FROM users WHERE username = ?');
+        $statement->execute([trim((string) ($_POST['username'] ?? ''))]);
+        $user = $statement->fetch();
+        if ($user && password_verify((string) ($_POST['password'] ?? ''), $user['password_hash'])) {
+            session_regenerate_id(true);
+            $_SESSION['admin_id'] = (int) $user['id'];
+            $_SESSION['admin_name'] = $user['username'];
+            redirect('admin.php');
+        }
+        $error = 'That username and password combination was not recognized.';
+    } elseif ($action === 'logout' && is_admin()) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        redirect('admin.php');
+    } elseif (is_admin() && $action === 'create_gallery') {
+        $title = trim((string) ($_POST['title'] ?? ''));
+        $description = trim((string) ($_POST['description'] ?? ''));
+        if ($title === '' || mb_strlen($title) > 160) {
+            $error = 'A gallery title is required (maximum 160 characters).';
+        } else {
+            $statement = $pdo->prepare('INSERT INTO galleries (title, description) VALUES (?, ?)');
+            $statement->execute([$title, $description]);
+            $notice = 'Gallery created. You can upload its first photographs now.';
+        }
+    } elseif (is_admin() && $action === 'upload_photos') {
+        $galleryId = filter_input(INPUT_POST, 'gallery_id', FILTER_VALIDATE_INT);
+        $statement = $pdo->prepare('SELECT id FROM galleries WHERE id = ?');
+        $statement->execute([$galleryId]);
+        $galleryExists = $statement->fetchColumn();
+        $files = $_FILES['photos'] ?? null;
+
+        if (!$galleryExists || !$files || !is_array($files['name'] ?? null)) {
+            $error = 'Choose a gallery and at least one image.';
+        } else {
+            $allowedTypes = [
+                'image/jpeg' => 'jpg',
+                'image/png' => 'png',
+                'image/webp' => 'webp',
+                'image/gif' => 'gif',
+            ];
+            $uploadDirectory = __DIR__ . '/uploads';
+            if (!is_dir($uploadDirectory) && !mkdir($uploadDirectory, 0755, true) && !is_dir($uploadDirectory)) {
+                throw new RuntimeException('The uploads directory could not be created.');
+            }
+
+            $fileInfo = new finfo(FILEINFO_MIME_TYPE);
+            $savedFiles = [];
+            $pdo->beginTransaction();
+            try {
+                $insertPhoto = $pdo->prepare('INSERT INTO photos (gallery_id, filename, caption) VALUES (?, ?, ?)');
+                $total = count($files['name']);
+                if ($total > 20) {
+                    throw new RuntimeException('Upload no more than 20 images at a time.');
+                }
+
+                for ($i = 0; $i < $total; $i++) {
+                    if (($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                        continue;
+                    }
+                    if ($files['error'][$i] !== UPLOAD_ERR_OK || $files['size'][$i] > 12 * 1024 * 1024) {
+                        throw new RuntimeException('Each image must be smaller than 12 MB and upload successfully.');
+                    }
+
+                    $mimeType = $fileInfo->file($files['tmp_name'][$i]);
+                    if (!isset($allowedTypes[$mimeType])) {
+                        throw new RuntimeException('Only JPEG, PNG, WebP, and GIF images are supported.');
+                    }
+
+                    $filename = bin2hex(random_bytes(16)) . '.' . $allowedTypes[$mimeType];
+                    if (!move_uploaded_file($files['tmp_name'][$i], $uploadDirectory . '/' . $filename)) {
+                        throw new RuntimeException('An image could not be saved. Check write permissions on uploads/.');
+                    }
+                    $savedFiles[] = $uploadDirectory . '/' . $filename;
+                    $insertPhoto->execute([(int) $galleryId, $filename, '']);
+                }
+                if (!$savedFiles) {
+                    throw new RuntimeException('Choose at least one image to upload.');
+                }
+                $pdo->commit();
+                $notice = count($savedFiles) . ' photograph' . (count($savedFiles) === 1 ? '' : 's') . ' uploaded.';
+            } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                foreach ($savedFiles as $savedFile) {
+                    if (is_file($savedFile)) {
+                        unlink($savedFile);
+                    }
+                }
+                $error = $exception->getMessage();
+            }
+        }
+    } elseif (is_admin() && $action === 'save_page') {
+        $slug = (string) ($_POST['slug'] ?? '');
+        $title = trim((string) ($_POST['title'] ?? ''));
+        $body = trim((string) ($_POST['body'] ?? ''));
+        if (!in_array($slug, ['impressum', 'datenschutz'], true) || $title === '' || mb_strlen($title) > 100) {
+            $error = 'Please provide a valid page title.';
+        } else {
+            $statement = $pdo->prepare('UPDATE pages SET title = ?, body = ? WHERE slug = ?');
+            $statement->execute([$title, $body, $slug]);
+            $notice = 'Page saved.';
+        }
+    }
+}
+
+$galleries = [];
+$pages = [];
+if (is_admin()) {
+    $galleries = $pdo->query(
+        'SELECT g.id, g.title, COUNT(p.id) AS photo_count FROM galleries g
+         LEFT JOIN photos p ON p.gallery_id = g.id GROUP BY g.id ORDER BY g.created_at DESC'
+    )->fetchAll();
+    $pages = $pdo->query('SELECT slug, title, body FROM pages ORDER BY slug')->fetchAll();
+}
+?>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><?= $adminCount === 0 ? 'Set up your gallery' : 'Studio dashboard' ?> — Atelier</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="admin-body">
+  <header class="site-header admin-header">
+    <a class="brand" href="index.php"><span class="brand-mark">A</span><span>ATELIER <small>STUDIO</small></span></a>
+    <a class="back-link" href="index.php">← View website</a>
+  </header>
+  <main class="admin-main">
+    <?php if ($error !== ''): ?><div class="form-alert" role="alert"><?= h($error) ?></div><?php endif; ?>
+    <?php if ($notice !== ''): ?><div class="form-notice" role="status"><?= h($notice) ?></div><?php endif; ?>
+
+    <?php if (!is_admin()): ?>
+      <section class="login-panel">
+        <p class="eyebrow"><?= $adminCount === 0 ? 'FIRST TIME HERE?' : 'YOUR PRIVATE STUDIO' ?></p>
+        <h1><?= $adminCount === 0 ? 'Create your account.' : 'Welcome back.' ?></h1>
+        <p class="intro"><?= $adminCount === 0 ? 'Set a strong password to secure your gallery dashboard.' : 'Sign in to curate your collection.' ?></p>
+        <form method="post" class="form-stack">
+          <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+          <input type="hidden" name="action" value="<?= $adminCount === 0 ? 'setup' : 'login' ?>">
+          <label>Username<input name="username" required minlength="3" maxlength="80" autocomplete="username"></label>
+          <label>Password<input type="password" name="password" required <?= $adminCount === 0 ? 'minlength="12"' : '' ?> autocomplete="<?= $adminCount === 0 ? 'new-password' : 'current-password' ?>"></label>
+          <?php if ($adminCount === 0): ?><p class="field-help">Use at least 12 characters. This setup form is disabled after the first account is created.</p><?php endif; ?>
+          <button class="button button-dark" type="submit"><?= $adminCount === 0 ? 'Create account' : 'Sign in' ?> <span aria-hidden="true">↗</span></button>
+        </form>
+      </section>
+    <?php else: ?>
+      <section class="dashboard-heading">
+        <div><p class="eyebrow">SIGNED IN AS <?= h(strtoupper((string) $_SESSION['admin_name'])) ?></p><h1>Your studio.</h1></div>
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+          <input type="hidden" name="action" value="logout">
+          <button class="button button-outline" type="submit">Sign out</button>
+        </form>
+      </section>
+
+      <div class="dashboard-grid">
+        <section class="admin-card">
+          <p class="eyebrow">01 — COLLECTIONS</p><h2>Create a gallery</h2>
+          <form method="post" class="form-stack">
+            <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+            <input type="hidden" name="action" value="create_gallery">
+            <label>Gallery title<input name="title" maxlength="160" placeholder="A summer in Copenhagen" required></label>
+            <label>Short description<textarea name="description" rows="3" placeholder="A few words about this collection"></textarea></label>
+            <button class="button button-dark" type="submit">Add gallery <span aria-hidden="true">↗</span></button>
+          </form>
+        </section>
+
+        <section class="admin-card">
+          <p class="eyebrow">02 — PHOTOGRAPHS</p><h2>Upload images</h2>
+          <?php if ($galleries): ?>
+            <form method="post" enctype="multipart/form-data" class="form-stack">
+              <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+              <input type="hidden" name="action" value="upload_photos">
+              <label>Choose gallery<select name="gallery_id" required>
+                <?php foreach ($galleries as $item): ?><option value="<?= (int) $item['id'] ?>"><?= h($item['title']) ?></option><?php endforeach; ?>
+              </select></label>
+              <label>Choose images<input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp,image/gif" multiple required></label>
+              <p class="field-help">JPEG, PNG, WebP or GIF · up to 20 files · 12 MB each</p>
+              <button class="button button-dark" type="submit">Upload photographs <span aria-hidden="true">↗</span></button>
+            </form>
+          <?php else: ?><p class="muted-copy">Create a gallery first, then add photographs here.</p><?php endif; ?>
+        </section>
+      </div>
+
+      <section class="admin-card collection-list">
+        <p class="eyebrow">YOUR ARCHIVE</p><h2>All galleries <span class="count-pill"><?= count($galleries) ?></span></h2>
+        <?php if ($galleries): ?>
+          <?php foreach ($galleries as $item): ?>
+            <div class="collection-row"><div><strong><?= h($item['title']) ?></strong><span><?= (int) $item['photo_count'] ?> photographs</span></div><a href="index.php?gallery=<?= (int) $item['id'] ?>">View gallery ↗</a></div>
+          <?php endforeach; ?>
+        <?php else: ?><p class="muted-copy">Your first collection is just a moment away.</p><?php endif; ?>
+      </section>
+
+      <section class="admin-card legal-editor">
+        <p class="eyebrow">03 — YOUR WEBSITE</p><h2>Legal information</h2>
+        <p class="muted-copy">Add your own legally required information. These pages are public.</p>
+        <?php foreach ($pages as $page): ?>
+          <form method="post" class="form-stack legal-form">
+            <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+            <input type="hidden" name="action" value="save_page">
+            <input type="hidden" name="slug" value="<?= h($page['slug']) ?>">
+            <label>Page title<input name="title" value="<?= h($page['title']) ?>" maxlength="100" required></label>
+            <label>Page content<textarea name="body" rows="8"><?= h($page['body']) ?></textarea></label>
+            <button class="button button-outline" type="submit">Save <?= h($page['title']) ?></button>
+          </form>
+        <?php endforeach; ?>
+      </section>
+    <?php endif; ?>
+  </main>
+  <footer class="site-footer admin-footer"><a href="index.php">← Back to Atelier</a><span>ATELIER STUDIO</span></footer>
+</body>
+</html>
