@@ -6,6 +6,7 @@ require __DIR__ . '/site_settings.php';
 $settings = get_site_settings($pdo);
 $logoImage = preg_match('/\Alogo-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['logo_image']) ? $settings['logo_image'] : '';
 $heroImage = preg_match('/\Ahero-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['hero_image']) ? $settings['hero_image'] : '';
+$showHeroImage = $settings['hero_image_enabled'] === '1';
 
 $pageSlug = $_GET['page'] ?? '';
 $galleryId = filter_input(INPUT_GET, 'gallery', FILTER_VALIDATE_INT);
@@ -112,19 +113,22 @@ if ($galleryNotFound) {
     <?php elseif ($pageSlug !== ''): ?>
       <section class="legal-page"><p class="eyebrow">INFORMATION</p><h1>Page not found</h1><p class="intro">This page is not available.</p></section>
     <?php else: ?>
-      <section class="hero">
+      <section class="hero<?= $showHeroImage ? '' : ' hero-no-image' ?>">
         <div class="hero-copy">
           <p class="eyebrow"><?= h($settings['hero_eyebrow']) ?></p>
           <h1><?= nl2br(h($settings['hero_title'])) ?></h1>
           <p class="intro"><?= nl2br(h($settings['hero_intro'])) ?></p>
           <a class="text-link" href="#stories"><?= h($settings['hero_cta']) ?> <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="hero-image"<?= $heroImage === '' ? ' role="img" aria-label="' . h($settings['hero_image_alt']) . '"' : '' ?>>
-          <?php if ($heroImage !== ''): ?>
-            <img class="hero-image-photo" src="<?= h('uploads/' . $heroImage) ?>" alt="<?= h($settings['hero_image_alt']) ?>">
-          <?php endif; ?>
-          <span class="hero-caption"><?= h($settings['hero_caption']) ?></span>
-        </div>
+        <?php if ($showHeroImage): ?>
+          <div class="hero-image<?= $heroImage !== '' ? ' hero-image-custom' : '' ?>"<?= $heroImage === '' ? ' role="img" aria-label="' . h($settings['hero_image_alt']) . '"' : '' ?>>
+            <?php if ($heroImage !== ''): ?>
+              <img class="hero-image-photo" src="<?= h('uploads/' . $heroImage) ?>" alt="<?= h($settings['hero_image_alt']) ?>">
+            <?php else: ?>
+              <span class="hero-caption"><?= h($settings['hero_caption']) ?></span>
+            <?php endif; ?>
+          </div>
+        <?php endif; ?>
         <span class="hero-index">01 / COLLECTION</span>
       </section>
 

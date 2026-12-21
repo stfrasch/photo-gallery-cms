@@ -56,5 +56,6 @@ in light.'),
   ('hero_caption', 'COLLECTED IN THE MOMENT — EST. 2024'),
   ('hero_image', ''),
   ('hero_image_alt', 'Abstract warm-toned photographic landscape'),
+  ('hero_image_enabled', '1'),
   ('footer_text', 'Made of moments, kept in light.'),
   ('dark_mode', '0');

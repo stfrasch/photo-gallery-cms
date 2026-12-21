@@ -169,6 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'hero_cta' => $readText('hero_cta'),
             'hero_caption' => $readText('hero_caption'),
             'hero_image_alt' => $readText('hero_image_alt'),
+            'hero_image_enabled' => ($_POST['hero_image_enabled'] ?? '') === '1' ? '1' : '0',
             'footer_text' => $readText('footer_text'),
             'dark_mode' => ($_POST['dark_mode'] ?? '') === '1' ? '1' : '0',
         ];
@@ -436,6 +437,7 @@ if (is_admin()) {
           <label>Collection link text<input name="hero_cta" value="<?= h($settings['hero_cta']) ?>" maxlength="60" required></label>
           <label>Image caption<input name="hero_caption" value="<?= h($settings['hero_caption']) ?>" maxlength="120"></label>
           <label>Hero image description for screen readers<input name="hero_image_alt" value="<?= h($settings['hero_image_alt']) ?>" maxlength="200"></label>
+          <label class="checkbox-label"><input type="checkbox" name="hero_image_enabled" value="1" <?= $settings['hero_image_enabled'] === '1' ? 'checked' : '' ?>> Show the landing page picture on the right</label>
           <label>Footer message<input name="footer_text" value="<?= h($settings['footer_text']) ?>" maxlength="160"></label>
           <label class="checkbox-label"><input type="checkbox" name="dark_mode" value="1" <?= $settings['dark_mode'] === '1' ? 'checked' : '' ?>> Enable dark mode across the website and studio</label>
           <button class="button button-dark" type="submit">Save appearance settings</button>
@@ -468,6 +470,7 @@ if (is_admin()) {
           </section>
           <section class="appearance-image">
             <h3>Landing page picture</h3>
+            <?php if ($settings['hero_image_enabled'] !== '1'): ?><p class="muted-copy">The picture is currently hidden on the public landing page.</p><?php endif; ?>
             <?php if (preg_match('/\Ahero-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['hero_image'])): ?>
               <img class="appearance-image-preview hero-preview" src="<?= h('uploads/' . $settings['hero_image']) ?>" alt="Current landing page image">
             <?php else: ?>
