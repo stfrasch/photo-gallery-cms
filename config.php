@@ -1,24 +1,47 @@
 <?php
 declare(strict_types=1);
 
-session_name('atelier_gallery');
-session_set_cookie_params([
-    'httponly' => true,
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-    'samesite' => 'Lax',
-]);
-session_start();
+$sessionCookieName = 'atelier_gallery';
+$sessionCookieSecure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'admin.php') {
+    session_name($sessionCookieName);
+    $sessionCookieOptions = [
+        'httponly' => true,
+        'secure' => $sessionCookieSecure,
+        'samesite' => 'Lax',
+        'path' => '/admin.php',
+    ];
+    session_set_cookie_params($sessionCookieOptions);
+    session_start();
 
-$now = time();
-if (isset($_SESSION['admin_id'])) {
-    $lastActivity = $_SESSION['last_activity'] ?? null;
-    if (!is_int($lastActivity) || $lastActivity > $now || $now - $lastActivity >= 300) {
-        $_SESSION = [];
-        session_regenerate_id(true);
-        $_SESSION['session_expired'] = true;
-    } else {
-        $_SESSION['last_activity'] = $now;
+    if (isset($_COOKIE[session_name()])) {
+        setcookie(
+            session_name(),
+            '',
+            array_replace($sessionCookieOptions, ['expires' => time() - 3600, 'path' => '/'])
+        );
+        setcookie(session_name(), session_id(), $sessionCookieOptions);
     }
+
+    $now = time();
+    if (isset($_SESSION['admin_id'])) {
+        $lastActivity = $_SESSION['last_activity'] ?? null;
+        if (!is_int($lastActivity) || $lastActivity > $now || $now - $lastActivity >= 300) {
+            $_SESSION = [];
+            session_regenerate_id(true);
+            $_SESSION['session_expired'] = true;
+        } else {
+            $_SESSION['last_activity'] = $now;
+        }
+    }
+} elseif (isset($_COOKIE[$sessionCookieName])) {
+    setcookie($sessionCookieName, '', [
+        'expires' => time() - 3600,
+        'path' => '/',
+        'httponly' => true,
+        'secure' => $sessionCookieSecure,
+        'samesite' => 'Lax',
+    ]);
 }
 
 $dbHost = getenv('DB_HOST') ?: '127.0.0.1';
