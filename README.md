@@ -1,6 +1,6 @@
 # Atelier — photo gallery CMS
 
-A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-first layout. The public site includes gallery collections and Impressum/Datenschutz pages; the private studio lets you create galleries, upload and delete photos, edit those legal pages, and configure the landing page and site appearance. Click a gallery photo to view it enlarged.
+A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-first layout. The public site includes gallery collections and Impressum/Datenschutz pages; the private studio lets you create and delete galleries, upload and delete photos, change the administrator password, edit those legal pages, and configure the landing page and site appearance. Click a gallery photo to view it enlarged.
 
 ## Requirements
 
@@ -33,7 +33,7 @@ A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-fi
 
    Configure PHP to allow the app's upload limits (for example `upload_max_filesize=12M`, `post_max_size=250M`, and `max_file_uploads=20`). PHP's defaults are often lower than the app-level limits.
 
-4. Open `admin.php`. On first visit, create the initial administrator account with a password of at least 12 characters. The account-creation form is only available while the users table is empty. Sign in afterward to manage galleries, landing page content and images, branding, dark mode, and page content. Administrator sessions expire after five minutes without a request. The **Landing page & appearance** panel controls the hero copy and picture, logo and brand text, footer message, public Sign in link, and site-wide dark mode. It can hide the hero picture completely; uploaded pictures display without the illustrated overlay.
+4. Open `admin.php`. On first visit, create the initial administrator account with a password of at least 12 characters. The account-creation form is only available while the users table is empty. Sign in afterward to manage galleries and photos, change the administrator password, update landing page content and images, branding, dark mode, and page content. Deleting a gallery permanently removes its photos and uploaded image files. Administrator sessions expire after five minutes without a request. The **Landing page & appearance** panel controls the hero copy and picture, logo and brand text, footer message, public Sign in link, and site-wide dark mode. It can hide the hero picture completely; uploaded pictures display without the illustrated overlay.
 
 5. Add your actual Impressum and Datenschutzerklärung content in the dashboard before publishing. The starter text is a reminder, not legal advice.
 

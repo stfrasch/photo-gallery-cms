@@ -61,6 +61,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $statement->execute([$title, $description]);
             $notice = 'Gallery created. You can upload its first photographs now.';
         }
+    } elseif (is_admin() && $action === 'delete_gallery') {
+        $galleryId = filter_var($_POST['gallery_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($galleryId === false || $galleryId === null || $galleryId < 1) {
+            $error = 'Choose a valid gallery to delete.';
+        } else {
+            $pdo->beginTransaction();
+            try {
+                $statement = $pdo->prepare('SELECT id FROM galleries WHERE id = ? FOR UPDATE');
+                $statement->execute([$galleryId]);
+                $galleryExists = $statement->fetchColumn();
+
+                if ($galleryExists === false) {
+                    $pdo->rollBack();
+                    $error = 'That gallery could not be found.';
+                } else {
+                    $statement = $pdo->prepare('SELECT filename FROM photos WHERE gallery_id = ?');
+                    $statement->execute([$galleryId]);
+                    $filenames = $statement->fetchAll(PDO::FETCH_COLUMN);
+
+                    $invalidFilename = false;
+                    foreach ($filenames as $filename) {
+                        if (!preg_match('/\A[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $filename)) {
+                            $invalidFilename = true;
+                            break;
+                        }
+                    }
+
+                    if ($invalidFilename) {
+                        $pdo->rollBack();
+                        $error = 'The gallery contains an invalid image filename and could not be deleted.';
+                    } else {
+                        $statement = $pdo->prepare('DELETE FROM galleries WHERE id = ?');
+                        $statement->execute([$galleryId]);
+                        $pdo->commit();
+
+                        $deleteFile = $pdo->prepare('SELECT COUNT(*) FROM photos WHERE filename = ?');
+                        $failedFiles = [];
+                        foreach (array_unique($filenames) as $filename) {
+                            $deleteFile->execute([$filename]);
+                            $filePath = __DIR__ . '/uploads/' . $filename;
+                            if ((int) $deleteFile->fetchColumn() === 0 && is_file($filePath) && !unlink($filePath)) {
+                                $failedFiles[] = $filename;
+                            }
+                        }
+
+                        if ($failedFiles) {
+                            $error = 'The gallery and its photos were deleted, but ' . count($failedFiles) . ' image file(s) could not be removed from uploads/.';
+                        } else {
+                            $notice = 'Gallery and all its photos deleted.';
+                        }
+                    }
+                }
+            } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $exception;
+            }
+        }
     } elseif (is_admin() && $action === 'upload_photos') {
         $galleryId = filter_input(INPUT_POST, 'gallery_id', FILTER_VALIDATE_INT);
         $statement = $pdo->prepare('SELECT id FROM galleries WHERE id = ?');
@@ -151,6 +210,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     $notice = 'Photo deleted.';
                 }
+            }
+        }
+    } elseif (is_admin() && $action === 'change_password') {
+        $currentPassword = $_POST['current_password'] ?? '';
+        $newPassword = $_POST['new_password'] ?? '';
+        $confirmPassword = $_POST['confirm_password'] ?? '';
+        if (!is_string($currentPassword) || !is_string($newPassword) || !is_string($confirmPassword)) {
+            $error = 'Enter your current password and a valid new password.';
+        } elseif (strlen($newPassword) < 12) {
+            $error = 'Your new password must be at least 12 characters long.';
+        } elseif ($newPassword !== $confirmPassword) {
+            $error = 'The new password and confirmation do not match.';
+        } else {
+            $statement = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?');
+            $statement->execute([(int) $_SESSION['admin_id']]);
+            $passwordHash = $statement->fetchColumn();
+
+            if ($passwordHash === false || !password_verify($currentPassword, $passwordHash)) {
+                $error = 'Your current password was not recognized.';
+            } else {
+                $statement = $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+                $statement->execute([password_hash($newPassword, PASSWORD_DEFAULT), (int) $_SESSION['admin_id']]);
+                session_regenerate_id(true);
+                $_SESSION['last_activity'] = time();
+                $notice = 'Your password has been changed.';
             }
         }
     } elseif (is_admin() && $action === 'save_page') {
@@ -391,7 +475,18 @@ if (is_admin()) {
         <?php if ($galleries): ?>
           <?php foreach ($galleries as $item): ?>
             <div class="collection-entry">
-              <div class="collection-row"><div><strong><?= h($item['title']) ?></strong><span><?= (int) $item['photo_count'] ?> photographs</span></div><a href="index.php?gallery=<?= (int) $item['id'] ?>">View gallery ↗</a></div>
+              <div class="collection-row">
+                <div><strong><?= h($item['title']) ?></strong><span><?= (int) $item['photo_count'] ?> photographs</span></div>
+                <div class="collection-actions">
+                  <a href="index.php?gallery=<?= (int) $item['id'] ?>">View gallery ↗</a>
+                  <form method="post" class="gallery-delete-form" onsubmit="return confirm('Permanently delete this gallery and all its photos? This cannot be undone.');">
+                    <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+                    <input type="hidden" name="action" value="delete_gallery">
+                    <input type="hidden" name="gallery_id" value="<?= (int) $item['id'] ?>">
+                    <button class="button button-delete" type="submit">Delete gallery</button>
+                  </form>
+                </div>
+              </div>
               <details class="gallery-photo-manager">
                 <summary>Manage photos</summary>
                 <?php if (!empty($photosByGallery[(int) $item['id']])): ?>
@@ -432,8 +527,21 @@ if (is_admin()) {
         <?php endforeach; ?>
       </section>
 
+      <section class="admin-card account-security">
+        <p class="eyebrow">04 — ACCOUNT</p><h2>Change password</h2>
+        <p class="muted-copy">Choose a password with at least 12 characters.</p>
+        <form method="post" class="form-stack">
+          <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+          <input type="hidden" name="action" value="change_password">
+          <label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
+          <label>New password<input type="password" name="new_password" minlength="12" autocomplete="new-password" required></label>
+          <label>Confirm new password<input type="password" name="confirm_password" minlength="12" autocomplete="new-password" required></label>
+          <button class="button button-dark" type="submit">Change password</button>
+        </form>
+      </section>
+
       <section class="admin-card site-appearance">
-        <p class="eyebrow">04 — YOUR WEBSITE</p><h2>Landing page &amp; appearance</h2>
+        <p class="eyebrow">05 — YOUR WEBSITE</p><h2>Landing page &amp; appearance</h2>
         <p class="muted-copy">Customize your public branding, landing page copy, images, and color theme.</p>
         <form method="post" class="form-stack">
           <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
