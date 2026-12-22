@@ -35,7 +35,7 @@ A small, self-hosted PHP and MySQL photo gallery with a Koken-inspired, image-fi
 
 4. Open `admin.php`. On first visit, create the initial administrator account with a password of at least 12 characters. The account-creation form is only available while the users table is empty. Sign in afterward to manage galleries and photos, change the administrator password, update landing page content and images, branding, dark mode, and page content. Deleting a gallery permanently removes its photos and uploaded image files. Administrator sessions expire after five minutes without a request. The **Landing page & appearance** panel controls the hero copy and picture, logo and brand text, footer message, public Sign in link, and site-wide dark mode. It can hide the hero picture completely; uploaded pictures display without the illustrated overlay.
 
-5. Add your actual Impressum and Datenschutzerklärung content in the dashboard before publishing. The starter text is a reminder, not legal advice.
+5. Add your actual Impressum and Datenschutzerklärung content in the dashboard before publishing. Add links with Markdown syntax, for example `[Privacy policy](https://example.com/privacy)`; only `http`, `https`, and `mailto` links are made clickable, and HTML is escaped. The starter text is a reminder, not legal advice.
 
 For local development, PHP's built-in server can be used from this directory:
 

@@ -515,6 +515,7 @@ if (is_admin()) {
       <section class="admin-card legal-editor">
         <p class="eyebrow">03 — YOUR WEBSITE</p><h2>Legal information</h2>
         <p class="muted-copy">Add your own legally required information. These pages are public.</p>
+        <p class="field-help">Add links with Markdown syntax, for example [Privacy policy](https://example.com/privacy). Only http, https, and mailto links are clickable.</p>
         <?php foreach ($pages as $page): ?>
           <form method="post" class="form-stack legal-form">
             <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">

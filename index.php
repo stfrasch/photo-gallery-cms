@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/config.php';
 require __DIR__ . '/site_settings.php';
+require __DIR__ . '/legal_text.php';
 
 $settings = get_site_settings($pdo);
 $logoImage = preg_match('/\Alogo-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['logo_image']) ? $settings['logo_image'] : '';
@@ -79,7 +80,7 @@ if ($galleryNotFound) {
       <section class="legal-page">
         <p class="eyebrow">INFORMATION</p>
         <h1><?= h($legalPage['title']) ?></h1>
-        <div class="legal-copy"><?= nl2br(h($legalPage['body'])) ?></div>
+        <div class="legal-copy"><?= render_legal_text($legalPage['body']) ?></div>
       </section>
     <?php elseif ($galleryNotFound): ?>
       <section class="legal-page"><p class="eyebrow">NOT FOUND</p><h1>Story not found</h1><p class="intro">This gallery is not available.</p><a class="text-link" href="index.php">← Back to all stories</a></section>
