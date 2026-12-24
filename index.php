@@ -7,6 +7,7 @@ require __DIR__ . '/legal_text.php';
 $settings = get_site_settings($pdo);
 $logoImage = preg_match('/\Alogo-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['logo_image']) ? $settings['logo_image'] : '';
 $heroImage = preg_match('/\Ahero-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['hero_image']) ? $settings['hero_image'] : '';
+$vitaImage = preg_match('/\Avita-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['vita_image']) ? $settings['vita_image'] : '';
 $showHeroImage = $settings['hero_image_enabled'] === '1';
 
 $pageSlug = $_GET['page'] ?? '';
@@ -14,12 +15,16 @@ $galleryId = filter_input(INPUT_GET, 'gallery', FILTER_VALIDATE_INT);
 $photos = [];
 $gallery = null;
 $legalPage = null;
+$vitaPage = null;
 $galleryNotFound = false;
 
 if (in_array($pageSlug, ['impressum', 'datenschutz'], true)) {
     $statement = $pdo->prepare('SELECT title, body FROM pages WHERE slug = ?');
     $statement->execute([$pageSlug]);
     $legalPage = $statement->fetch();
+} elseif ($pageSlug === 'vita' && $settings['vita_enabled'] === '1') {
+    $statement = $pdo->query("SELECT title, body FROM pages WHERE slug = 'vita'");
+    $vitaPage = $statement->fetch();
 } elseif ($galleryId !== false && $galleryId !== null) {
     $statement = $pdo->prepare('SELECT id, title, description FROM galleries WHERE id = ?');
     $statement->execute([$galleryId]);
@@ -41,7 +46,7 @@ if (in_array($pageSlug, ['impressum', 'datenschutz'], true)) {
     $galleries = $statement->fetchAll();
 }
 
-$pageTitle = $legalPage['title'] ?? ($gallery['title'] ?? 'Selected stories');
+$pageTitle = $legalPage['title'] ?? ($vitaPage['title'] ?? ($gallery['title'] ?? 'Selected stories'));
 if ($galleryNotFound) {
     http_response_code(404);
 }
@@ -67,6 +72,9 @@ if ($galleryNotFound) {
     </a>
     <nav aria-label="Main navigation">
       <a href="index.php">Stories</a>
+      <?php if ($settings['vita_enabled'] === '1'): ?>
+        <a href="index.php?page=vita">Vita</a>
+      <?php endif; ?>
       <a href="index.php?page=impressum">Impressum</a>
       <a href="index.php?page=datenschutz">Datenschutz</a>
       <?php if ($settings['show_sign_in_link'] === '1'): ?>
@@ -81,6 +89,17 @@ if ($galleryNotFound) {
         <p class="eyebrow">INFORMATION</p>
         <h1><?= h($legalPage['title']) ?></h1>
         <div class="legal-copy"><?= render_legal_text($legalPage['body']) ?></div>
+      </section>
+    <?php elseif (is_array($vitaPage)): ?>
+      <section class="legal-page vita-page">
+        <p class="eyebrow">ABOUT</p>
+        <h1><?= h($vitaPage['title']) ?></h1>
+        <div class="vita-layout<?= $vitaImage !== '' ? ' vita-layout-with-image' : '' ?>">
+          <?php if ($vitaImage !== ''): ?>
+            <img class="vita-image" src="<?= h('uploads/' . $vitaImage) ?>" alt="<?= h($settings['vita_image_alt']) ?>">
+          <?php endif; ?>
+          <div class="legal-copy"><?= render_legal_text($vitaPage['body']) ?></div>
+        </div>
       </section>
     <?php elseif ($galleryNotFound): ?>
       <section class="legal-page"><p class="eyebrow">NOT FOUND</p><h1>Story not found</h1><p class="intro">This gallery is not available.</p><a class="text-link" href="index.php">← Back to all stories</a></section>
@@ -174,7 +193,10 @@ if ($galleryNotFound) {
       <span><?= h($settings['brand_name']) ?> <small><?= h($settings['brand_subtitle']) ?></small></span>
     </a>
     <p><?= h($settings['footer_text']) ?></p>
-    <div><a href="index.php?page=impressum">Impressum</a><a href="index.php?page=datenschutz">Datenschutz</a></div>
+    <div>
+      <?php if ($settings['vita_enabled'] === '1'): ?><a href="index.php?page=vita">Vita</a><?php endif; ?>
+      <a href="index.php?page=impressum">Impressum</a><a href="index.php?page=datenschutz">Datenschutz</a>
+    </div>
   </footer>
 </body>
 </html>

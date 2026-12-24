@@ -284,6 +284,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $statement->execute([$title, $body, $slug]);
             $notice = 'Page saved.';
         }
+    } elseif (is_admin() && $action === 'save_vita_page') {
+        $titleValue = $_POST['title'] ?? '';
+        $bodyValue = $_POST['body'] ?? '';
+        $imageAltValue = $_POST['vita_image_alt'] ?? '';
+        $enabledValue = $_POST['vita_enabled'] ?? '0';
+        if (
+            !is_string($titleValue)
+            || !is_string($bodyValue)
+            || !is_string($imageAltValue)
+            || !is_string($enabledValue)
+        ) {
+            $error = 'Enter valid Vita page content and settings.';
+        } else {
+            $title = trim($titleValue);
+            $body = trim($bodyValue);
+            $imageAlt = trim($imageAltValue);
+            if ($title === '' || mb_strlen($title) > 100 || mb_strlen($imageAlt) > 200 || !in_array($enabledValue, ['0', '1'], true)) {
+                $error = 'Please provide a valid Vita page title, image description, and visibility setting.';
+            } else {
+                $pdo->beginTransaction();
+                try {
+                    $statement = $pdo->prepare(
+                        'INSERT INTO pages (slug, title, body) VALUES (?, ?, ?)
+                         ON DUPLICATE KEY UPDATE title = VALUES(title), body = VALUES(body)'
+                    );
+                    $statement->execute(['vita', $title, $body]);
+
+                    $statement = $pdo->prepare(
+                        'INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)
+                         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)'
+                    );
+                    $statement->execute(['vita_enabled', $enabledValue]);
+                    $statement->execute(['vita_image_alt', $imageAlt]);
+                    $pdo->commit();
+                    $notice = 'Vita page saved.';
+                } catch (Throwable $exception) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $exception;
+                }
+            }
+        }
     } elseif (is_admin() && $action === 'save_landing_settings') {
         $readText = static function (string $key): string {
             $value = $_POST[$key] ?? '';
@@ -326,6 +369,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $targets = [
             'logo' => ['key' => 'logo_image', 'prefix' => 'logo', 'label' => 'Logo'],
             'hero' => ['key' => 'hero_image', 'prefix' => 'hero', 'label' => 'Landing image'],
+            'vita' => ['key' => 'vita_image', 'prefix' => 'vita', 'label' => 'Vita picture'],
         ];
         $targetName = $_POST['image_target'] ?? '';
         $target = is_string($targetName) ? ($targets[$targetName] ?? null) : null;
@@ -391,6 +435,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $targets = [
             'logo' => ['key' => 'logo_image', 'prefix' => 'logo', 'label' => 'Logo'],
             'hero' => ['key' => 'hero_image', 'prefix' => 'hero', 'label' => 'Landing image'],
+            'vita' => ['key' => 'vita_image', 'prefix' => 'vita', 'label' => 'Vita picture'],
         ];
         $targetName = $_POST['image_target'] ?? '';
         $target = is_string($targetName) ? ($targets[$targetName] ?? null) : null;
@@ -416,6 +461,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $settings = get_site_settings($pdo);
 $galleries = [];
 $pages = [];
+$vitaPage = ['title' => 'Vita', 'body' => ''];
 if (is_admin()) {
     $galleries = $pdo->query(
         'SELECT g.id, g.title, g.description, COUNT(p.id) AS photo_count FROM galleries g
@@ -426,7 +472,9 @@ if (is_admin()) {
     foreach ($photoRows as $photo) {
         $photosByGallery[(int) $photo['gallery_id']][] = $photo;
     }
-    $pages = $pdo->query('SELECT slug, title, body FROM pages ORDER BY slug')->fetchAll();
+    $pages = $pdo->query("SELECT slug, title, body FROM pages WHERE slug IN ('impressum', 'datenschutz') ORDER BY slug")->fetchAll();
+    $statement = $pdo->query("SELECT title, body FROM pages WHERE slug = 'vita'");
+    $vitaPage = $statement->fetch() ?: $vitaPage;
 }
 ?>
 <!doctype html>
@@ -573,8 +621,46 @@ if (is_admin()) {
         <?php endforeach; ?>
       </section>
 
+      <section class="admin-card vita-editor">
+        <p class="eyebrow">04 — YOUR WEBSITE</p><h2>Vita page</h2>
+        <p class="muted-copy">Write your biography and choose whether the Vita link appears in the public navigation.</p>
+        <form method="post" class="form-stack">
+          <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+          <input type="hidden" name="action" value="save_vita_page">
+          <label>Page title<input name="title" value="<?= h($vitaPage['title']) ?>" maxlength="100" required></label>
+          <label>Page text<textarea name="body" rows="10"><?= h($vitaPage['body']) ?></textarea></label>
+          <label>Picture description for screen readers<input name="vita_image_alt" value="<?= h($settings['vita_image_alt']) ?>" maxlength="200"></label>
+          <label class="checkbox-label"><input type="checkbox" name="vita_enabled" value="1" <?= $settings['vita_enabled'] === '1' ? 'checked' : '' ?>> Show the Vita link between Stories and Impressum</label>
+          <button class="button button-dark" type="submit">Save Vita page</button>
+        </form>
+        <section class="appearance-image vita-image-editor">
+          <h3>Vita picture</h3>
+          <?php if (preg_match('/\Avita-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['vita_image'])): ?>
+            <img class="appearance-image-preview vita-preview" src="<?= h('uploads/' . $settings['vita_image']) ?>" alt="Current Vita picture">
+          <?php else: ?>
+            <p class="muted-copy">No Vita picture uploaded.</p>
+          <?php endif; ?>
+          <form method="post" enctype="multipart/form-data" class="form-stack">
+            <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+            <input type="hidden" name="action" value="upload_site_image">
+            <input type="hidden" name="image_target" value="vita">
+            <label>Upload Vita picture<input type="file" name="site_image" accept="image/jpeg,image/png,image/webp,image/gif" required></label>
+            <p class="field-help">JPEG, PNG, WebP or GIF · up to 12 MB</p>
+            <button class="button button-outline" type="submit">Upload Vita picture</button>
+          </form>
+          <?php if ($settings['vita_image'] !== ''): ?>
+            <form method="post" class="remove-image-form" onsubmit="return confirm('Remove the Vita picture?');">
+              <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+              <input type="hidden" name="action" value="remove_site_image">
+              <input type="hidden" name="image_target" value="vita">
+              <button class="button button-outline" type="submit">Remove Vita picture</button>
+            </form>
+          <?php endif; ?>
+        </section>
+      </section>
+
       <section class="admin-card account-security">
-        <p class="eyebrow">04 — ACCOUNT</p><h2>Change password</h2>
+        <p class="eyebrow">05 — ACCOUNT</p><h2>Change password</h2>
         <p class="muted-copy">Choose a password with at least 12 characters.</p>
         <form method="post" class="form-stack">
           <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
@@ -587,7 +673,7 @@ if (is_admin()) {
       </section>
 
       <section class="admin-card site-appearance">
-        <p class="eyebrow">05 — YOUR WEBSITE</p><h2>Landing page &amp; appearance</h2>
+        <p class="eyebrow">06 — YOUR WEBSITE</p><h2>Landing page &amp; appearance</h2>
         <p class="muted-copy">Customize your public branding, landing page copy, images, and color theme.</p>
         <form method="post" class="form-stack">
           <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">

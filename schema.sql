@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS site_settings (
 
 INSERT IGNORE INTO pages (slug, title, body) VALUES
   ('impressum', 'Impressum', 'Please add your legally required provider details here before publishing.'),
-  ('datenschutz', 'Datenschutzerklärung', 'Please add your privacy information here before publishing.');
+  ('datenschutz', 'Datenschutzerklärung', 'Please add your privacy information here before publishing.'),
+  ('vita', 'Vita', '');
 
 INSERT IGNORE INTO site_settings (setting_key, setting_value) VALUES
   ('brand_mark', 'A'),
@@ -58,5 +59,8 @@ in light.'),
   ('hero_image', ''),
   ('hero_image_alt', 'Abstract warm-toned photographic landscape'),
   ('hero_image_enabled', '1'),
+  ('vita_enabled', '0'),
+  ('vita_image', ''),
+  ('vita_image_alt', ''),
   ('footer_text', 'Made of moments, kept in light.'),
   ('dark_mode', '0');
