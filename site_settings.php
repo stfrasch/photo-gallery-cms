@@ -19,6 +19,9 @@ function get_site_settings(PDO $pdo): array
         'hero_image' => '',
         'hero_image_alt' => 'Abstract warm-toned photographic landscape',
         'hero_image_enabled' => '1',
+        'vita_enabled' => '0',
+        'vita_image' => '',
+        'vita_image_alt' => '',
         'footer_text' => 'Made of moments, kept in light.',
         'dark_mode' => '0',
     ];
