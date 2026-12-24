@@ -5,6 +5,7 @@ require __DIR__ . '/site_settings.php';
 
 $error = '';
 $notice = '';
+$openGalleryId = null;
 if (!empty($_SESSION['session_expired']) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('admin.php');
 }
@@ -60,6 +61,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $statement = $pdo->prepare('INSERT INTO galleries (title, description) VALUES (?, ?)');
             $statement->execute([$title, $description]);
             $notice = 'Gallery created. You can upload its first photographs now.';
+        }
+    } elseif (is_admin() && $action === 'save_gallery') {
+        $galleryId = filter_var($_POST['gallery_id'] ?? null, FILTER_VALIDATE_INT);
+        $titleValue = $_POST['title'] ?? '';
+        $descriptionValue = $_POST['description'] ?? '';
+        if ($galleryId !== false && $galleryId !== null && $galleryId > 0) {
+            $openGalleryId = $galleryId;
+        }
+        if ($galleryId === false || $galleryId === null || $galleryId < 1) {
+            $error = 'Choose a valid gallery to update.';
+        } elseif (!is_string($titleValue) || !is_string($descriptionValue)) {
+            $error = 'Enter a valid gallery title and description.';
+        } else {
+            $title = trim($titleValue);
+            $description = trim($descriptionValue);
+            if ($title === '' || mb_strlen($title) > 160) {
+                $error = 'A gallery title is required (maximum 160 characters).';
+            } else {
+                $statement = $pdo->prepare('UPDATE galleries SET title = ?, description = ? WHERE id = ?');
+                $statement->execute([$title, $description, $galleryId]);
+                if ($statement->rowCount() === 0) {
+                    $statement = $pdo->prepare('SELECT id FROM galleries WHERE id = ?');
+                    $statement->execute([$galleryId]);
+                    if ($statement->fetchColumn() === false) {
+                        $error = 'That gallery could not be found.';
+                    }
+                }
+                if ($error === '') {
+                    $notice = 'Gallery saved.';
+                }
+            }
         }
     } elseif (is_admin() && $action === 'delete_gallery') {
         $galleryId = filter_var($_POST['gallery_id'] ?? null, FILTER_VALIDATE_INT);
@@ -189,6 +221,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (is_admin() && $action === 'delete_photo') {
+        $galleryId = filter_var($_POST['gallery_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($galleryId !== false && $galleryId !== null && $galleryId > 0) {
+            $openGalleryId = $galleryId;
+        }
         $photoId = filter_var($_POST['photo_id'] ?? null, FILTER_VALIDATE_INT);
         if ($photoId === false || $photoId === null || $photoId < 1) {
             $error = 'Choose a valid photo to delete.';
@@ -382,7 +418,7 @@ $galleries = [];
 $pages = [];
 if (is_admin()) {
     $galleries = $pdo->query(
-        'SELECT g.id, g.title, COUNT(p.id) AS photo_count FROM galleries g
+        'SELECT g.id, g.title, g.description, COUNT(p.id) AS photo_count FROM galleries g
          LEFT JOIN photos p ON p.gallery_id = g.id GROUP BY g.id ORDER BY g.created_at DESC'
     )->fetchAll();
     $photosByGallery = [];
@@ -487,8 +523,16 @@ if (is_admin()) {
                   </form>
                 </div>
               </div>
-              <details class="gallery-photo-manager">
-                <summary>Manage photos</summary>
+              <details class="gallery-photo-manager"<?= $openGalleryId === (int) $item['id'] ? ' open' : '' ?>>
+                <summary>Manage gallery</summary>
+                <form method="post" class="form-stack">
+                  <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+                  <input type="hidden" name="action" value="save_gallery">
+                  <input type="hidden" name="gallery_id" value="<?= (int) $item['id'] ?>">
+                  <label>Gallery title<input name="title" value="<?= h($item['title']) ?>" maxlength="160" required></label>
+                  <label>Gallery text<textarea name="description" rows="3"><?= h($item['description']) ?></textarea></label>
+                  <button class="button button-outline" type="submit">Save gallery</button>
+                </form>
                 <?php if (!empty($photosByGallery[(int) $item['id']])): ?>
                   <div class="admin-photo-grid">
                     <?php foreach ($photosByGallery[(int) $item['id']] as $photo): ?>
@@ -497,6 +541,7 @@ if (is_admin()) {
                         <form method="post" onsubmit="return confirm('Delete this photo permanently?');">
                           <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
                           <input type="hidden" name="action" value="delete_photo">
+                          <input type="hidden" name="gallery_id" value="<?= (int) $item['id'] ?>">
                           <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
                           <button class="button button-outline button-delete" type="submit">Delete photo</button>
                         </form>
