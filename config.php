@@ -50,8 +50,8 @@ if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'admin.php') {
 // Environment variables allow deployment-specific database credentials without code changes.
 $dbHost = getenv('DB_HOST') ?: '127.0.0.1';
 $dbName = getenv('DB_NAME') ?: 'atelier_gallery';
-$dbUser = getenv('DB_USER') ?: 'root';
-$dbPassword = getenv('DB_PASSWORD') ?: 'MDpwdR';
+$dbUser = getenv('DB_USER') ?: '<youruser>';
+$dbPassword = getenv('DB_PASSWORD') ?: '<yourpwd>';
 
 $pdo = new PDO(
     "mysql:host={$dbHost};dbname={$dbName};charset=utf8mb4",
