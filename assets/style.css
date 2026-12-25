@@ -1,5 +1,6 @@
 @charset "UTF-8";
 
+/* Design tokens define the shared light/dark palette, typography, and form accents. */
 :root {
   color-scheme: light;
   --paper: #f6f5f1;
@@ -11,6 +12,7 @@
   --sans: "Avenir Next", Avenir, "Segoe UI", sans-serif;
 }
 
+/* Baseline and dark-theme overrides. */
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15px; -webkit-font-smoothing: antialiased; }
@@ -34,6 +36,8 @@ button, input, textarea, select { font: inherit; }
 .site-header nav a:hover, .site-footer a:hover { color: var(--accent); }
 .site-header nav .nav-admin { margin-left: 12px; padding: 11px 15px; border: 1px solid var(--line); }
 .nav-admin span { margin-left: 10px; }
+
+/* Landing hero and its fallback illustrated image. */
 .hero { position: relative; min-height: 610px; margin: 0 7.2%; display: grid; grid-template-columns: 1fr 1.08fr; align-items: center; }
 .hero.hero-no-image { grid-template-columns: 1fr; min-height: 480px; }
 .hero-no-image .hero-copy { max-width: 780px; }
@@ -53,6 +57,8 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; }
 .hero-image::after { content: ""; position: absolute; z-index: 1; left: 18%; bottom: -16%; width: 72%; height: 62%; transform: rotate(-8deg); background: linear-gradient(165deg, #596051, #363b34 70%); clip-path: polygon(0 60%, 36% 20%, 55% 40%, 76% 0, 100% 65%, 100% 100%, 0 100%); }
 .hero-caption { position: absolute; z-index: 2; right: 22px; bottom: 20px; color: white; font-size: 8px; letter-spacing: .15em; }
 .hero-index { position: absolute; left: 0; bottom: 42px; color: var(--muted); font-size: 9px; letter-spacing: .17em; }
+
+/* Public story archive cards and cover thumbnails. */
 .stories-section { padding: 88px 7.2% 110px; background: #eeede7; }
 .section-heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 34px; }
 .section-heading .eyebrow { margin-bottom: 10px; }
@@ -69,6 +75,8 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; }
 .story-meta h3 { margin: 0; font-size: 24px; }
 .story-meta span { color: var(--accent); }
 .story-card > p { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+
+/* Shared footer, detail pages, and the enlarged-photo dialog. */
 .site-footer { min-height: 105px; padding: 25px 7.2%; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); }
 .site-footer p { margin: 0; color: var(--muted); font-family: var(--serif); font-size: 14px; font-style: italic; }
 .site-footer > div { display: flex; gap: 22px; font-size: 11px; }
@@ -97,6 +105,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; }
 .vita-image { width: 100%; max-height: 600px; object-fit: cover; object-position: center top; }
 .empty-state { padding: 48px 0; color: var(--muted); font-family: var(--serif); font-size: 20px; }
 
+/* Studio shell, login, alerts, cards, and shared form controls. */
 .admin-body { min-height: 100vh; background: #f0efe9; }
 .admin-header { background: var(--paper); }
 .admin-main { width: min(1050px, 86%); margin: 0 auto; padding: 72px 0 100px; }
@@ -173,6 +182,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; }
 .vita-preview { width: min(100%, 360px); max-height: 360px; object-fit: cover; }
 .admin-footer { background: var(--paper); color: var(--muted); font-size: 10px; }
 
+/* Tablet and phone layouts progressively simplify the public and studio grids. */
 @media (max-width: 760px) {
   .site-header { height: 76px; padding: 0 5%; }
   .site-header nav { gap: 14px; font-size: 10px; }

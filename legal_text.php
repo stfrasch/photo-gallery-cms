@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 function render_legal_text(string $text): string
 {
+    // Convert only explicit Markdown-style links, while validating and escaping everything else.
     $pattern = '/\[([^\]\r\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/i';
     $offset = 0;
     $rendered = '';

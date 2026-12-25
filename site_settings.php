@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 function get_site_settings(PDO $pdo): array
 {
+    // Stored values override these defaults for branding and public-page appearance.
     $settings = $pdo->query('SELECT setting_key, setting_value FROM site_settings')->fetchAll(PDO::FETCH_KEY_PAIR);
 
     return $settings + [
@@ -29,6 +30,7 @@ function get_site_settings(PDO $pdo): array
 
 function save_site_settings(PDO $pdo, array $settings): void
 {
+    // Use upserts so one or many setting keys can be saved by the same helper.
     $statement = $pdo->prepare(
         'INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)
          ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)'
