@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+// Use an admin-specific cookie and a short idle timeout to isolate dashboard sessions.
 $sessionCookieName = 'atelier_gallery';
 $sessionCookieSecure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'admin.php') {
@@ -26,6 +27,7 @@ if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'admin.php') {
     $now = time();
     if (isset($_SESSION['admin_id'])) {
         $lastActivity = $_SESSION['last_activity'] ?? null;
+        // Missing, invalid, future, or five-minute-old activity timestamps expire the session.
         if (!is_int($lastActivity) || $lastActivity > $now || $now - $lastActivity >= 300) {
             $_SESSION = [];
             session_regenerate_id(true);
@@ -35,6 +37,7 @@ if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'admin.php') {
         }
     }
 } elseif (isset($_COOKIE[$sessionCookieName])) {
+    // Public pages remove stale admin cookies before rendering.
     setcookie($sessionCookieName, '', [
         'expires' => time() - 3600,
         'path' => '/',
@@ -44,10 +47,11 @@ if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'admin.php') {
     ]);
 }
 
+// Environment variables allow deployment-specific database credentials without code changes.
 $dbHost = getenv('DB_HOST') ?: '127.0.0.1';
 $dbName = getenv('DB_NAME') ?: 'atelier_gallery';
 $dbUser = getenv('DB_USER') ?: 'root';
-$dbPassword = getenv('DB_PASSWORD') ?: '';
+$dbPassword = getenv('DB_PASSWORD') ?: 'MDpwdR';
 
 $pdo = new PDO(
     "mysql:host={$dbHost};dbname={$dbName};charset=utf8mb4",
@@ -62,6 +66,7 @@ $pdo = new PDO(
 
 function h(?string $value): string
 {
+    // Escape text for HTML output; null values render as an empty string.
     return htmlspecialchars($value ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 

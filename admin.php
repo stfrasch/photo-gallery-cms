@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/config.php';
 require __DIR__ . '/site_settings.php';
 
+// Separate status state from validation errors so both POST and GET renders can reuse it.
 $error = '';
 $notice = '';
 $openGalleryId = null;
@@ -16,10 +17,13 @@ if (!empty($_SESSION['session_expired'])) {
 $adminCount = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
 $settings = get_site_settings($pdo);
 
+// All dashboard mutations use the same POST dispatcher. CSRF verification happens
+// before any action is processed, and is_admin() gates administrator-only actions.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $action = $_POST['action'] ?? '';
 
+    // First-run setup and normal sign-in share the login form, but use separate actions.
     if ($action === 'setup' && $adminCount === 0) {
         $username = trim((string) ($_POST['username'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
@@ -52,6 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION = [];
         session_regenerate_id(true);
         redirect('admin.php');
+
+    // Gallery CRUD: create, update, and delete collections owned by the administrator.
     } elseif (is_admin() && $action === 'create_gallery') {
         $title = trim((string) ($_POST['title'] ?? ''));
         $description = trim((string) ($_POST['description'] ?? ''));
@@ -98,6 +104,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($galleryId === false || $galleryId === null || $galleryId < 1) {
             $error = 'Choose a valid gallery to delete.';
         } else {
+            // Delete the database row and then remove orphaned files. The transaction
+            // prevents a gallery or photo record from disappearing halfway through.
             $pdo->beginTransaction();
             try {
                 $statement = $pdo->prepare('SELECT id FROM galleries WHERE id = ? FOR UPDATE');
@@ -128,6 +136,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $statement->execute([$galleryId]);
                         $pdo->commit();
 
+                        // A filename can be shared only while cleaning up the same gallery;
+                        // each unique file is deleted only if no photo row references it.
                         $deleteFile = $pdo->prepare('SELECT COUNT(*) FROM photos WHERE filename = ?');
                         $failedFiles = [];
                         foreach (array_unique($filenames) as $filename) {
@@ -153,6 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (is_admin() && $action === 'upload_photos') {
+        // Validate the target gallery and the PHP upload metadata before touching disk.
         $galleryId = filter_input(INPUT_POST, 'gallery_id', FILTER_VALIDATE_INT);
         $statement = $pdo->prepare('SELECT id FROM galleries WHERE id = ?');
         $statement->execute([$galleryId]);
@@ -175,6 +186,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $fileInfo = new finfo(FILEINFO_MIME_TYPE);
             $savedFiles = [];
+            // Keep database inserts and uploaded files in sync: on any failure,
+            // roll back photo rows and remove files already moved into uploads/.
             $pdo->beginTransaction();
             try {
                 $insertPhoto = $pdo->prepare('INSERT INTO photos (gallery_id, filename, caption) VALUES (?, ?, ?)');
@@ -221,6 +234,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (is_admin() && $action === 'delete_photo') {
+        // Remove one photo record and its file, while keeping the gallery open after saving.
         $galleryId = filter_var($_POST['gallery_id'] ?? null, FILTER_VALIDATE_INT);
         if ($galleryId !== false && $galleryId !== null && $galleryId > 0) {
             $openGalleryId = $galleryId;
@@ -249,6 +263,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (is_admin() && $action === 'change_password') {
+        // Password changes require the current password and a matching confirmation.
         $currentPassword = $_POST['current_password'] ?? '';
         $newPassword = $_POST['new_password'] ?? '';
         $confirmPassword = $_POST['confirm_password'] ?? '';
@@ -274,6 +289,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (is_admin() && $action === 'save_page') {
+        // Only the public legal page slugs are accepted by this editor.
         $slug = (string) ($_POST['slug'] ?? '');
         $title = trim((string) ($_POST['title'] ?? ''));
         $body = trim((string) ($_POST['body'] ?? ''));
@@ -285,6 +301,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = 'Page saved.';
         }
     } elseif (is_admin() && $action === 'save_vita_page') {
+        // Vita page content and visibility live in two different tables, so save both together.
         $titleValue = $_POST['title'] ?? '';
         $bodyValue = $_POST['body'] ?? '';
         $imageAltValue = $_POST['vita_image_alt'] ?? '';
@@ -328,6 +345,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (is_admin() && $action === 'save_landing_settings') {
+        // Read text fields as strings and normalize checkbox fields to explicit 0/1 values.
         $readText = static function (string $key): string {
             $value = $_POST[$key] ?? '';
 
@@ -366,6 +384,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = 'Landing page and appearance settings saved.';
         }
     } elseif (is_admin() && $action === 'upload_site_image') {
+        // Map the submitted target name to a validated setting key and filename prefix.
         $targets = [
             'logo' => ['key' => 'logo_image', 'prefix' => 'logo', 'label' => 'Logo'],
             'hero' => ['key' => 'hero_image', 'prefix' => 'hero', 'label' => 'Landing image'],
@@ -432,6 +451,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (is_admin() && $action === 'remove_site_image') {
+        // Remove a configured image from settings and then safely clean up its file.
         $targets = [
             'logo' => ['key' => 'logo_image', 'prefix' => 'logo', 'label' => 'Logo'],
             'hero' => ['key' => 'hero_image', 'prefix' => 'hero', 'label' => 'Landing image'],
@@ -458,11 +478,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// Reload settings after POST handling so the rendered page reflects saved changes.
 $settings = get_site_settings($pdo);
 $galleries = [];
 $pages = [];
 $vitaPage = ['title' => 'Vita', 'body' => ''];
 if (is_admin()) {
+    // Build the dashboard data once: gallery/photo counts, grouped photo rows,
+    // public legal pages, and the optional Vita page.
     $galleries = $pdo->query(
         'SELECT g.id, g.title, g.description, COUNT(p.id) AS photo_count FROM galleries g
          LEFT JOIN photos p ON p.gallery_id = g.id GROUP BY g.id ORDER BY g.created_at DESC'
@@ -486,6 +509,7 @@ if (is_admin()) {
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body class="admin-body<?= $settings['dark_mode'] === '1' ? ' theme-dark' : '' ?>">
+  <!-- Shared public header; signed-out and signed-in users see the same branding. -->
   <header class="site-header admin-header">
     <a class="brand" href="index.php">
       <?php if (preg_match('/\Alogo-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['logo_image'])): ?>
@@ -501,6 +525,7 @@ if (is_admin()) {
     <?php if ($error !== ''): ?><div class="form-alert" role="alert"><?= h($error) ?></div><?php endif; ?>
     <?php if ($notice !== ''): ?><div class="form-notice" role="status"><?= h($notice) ?></div><?php endif; ?>
 
+    <!-- Non-administrators see only setup/sign-in. is_admin() controls dashboard access. -->
     <?php if (!is_admin()): ?>
       <section class="login-panel">
         <p class="eyebrow"><?= $adminCount === 0 ? 'FIRST TIME HERE?' : 'YOUR PRIVATE STUDIO' ?></p>
@@ -516,6 +541,7 @@ if (is_admin()) {
         </form>
       </section>
     <?php else: ?>
+      <!-- Signed-in dashboard: collection tools, content editors, account, and appearance. -->
       <section class="dashboard-heading">
         <div><p class="eyebrow">SIGNED IN AS <?= h(strtoupper((string) $_SESSION['admin_name'])) ?></p><h1>Your studio.</h1></div>
         <form method="post">

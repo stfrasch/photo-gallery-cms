@@ -4,6 +4,7 @@ require __DIR__ . '/config.php';
 require __DIR__ . '/site_settings.php';
 require __DIR__ . '/legal_text.php';
 
+// Load appearance settings first because branding, theme, and images are shared by every view.
 $settings = get_site_settings($pdo);
 $logoImage = preg_match('/\Alogo-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['logo_image']) ? $settings['logo_image'] : '';
 $heroImage = preg_match('/\Ahero-[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z/', $settings['hero_image']) ? $settings['hero_image'] : '';
@@ -18,6 +19,7 @@ $legalPage = null;
 $vitaPage = null;
 $galleryNotFound = false;
 
+// Public routes are selected by query parameters: legal page, Vita page, gallery, or story archive.
 if (in_array($pageSlug, ['impressum', 'datenschutz'], true)) {
     $statement = $pdo->prepare('SELECT title, body FROM pages WHERE slug = ?');
     $statement->execute([$pageSlug]);
@@ -37,6 +39,7 @@ if (in_array($pageSlug, ['impressum', 'datenschutz'], true)) {
         $photos = $statement->fetchAll();
     }
 } else {
+    // The archive view includes the newest cover photo and photo count for each gallery.
     $statement = $pdo->query(
         'SELECT g.id, g.title, g.description, g.created_at,
                 (SELECT p.filename FROM photos p WHERE p.gallery_id = g.id ORDER BY p.id DESC LIMIT 1) AS cover,
@@ -61,6 +64,7 @@ if ($galleryNotFound) {
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body class="<?= $settings['dark_mode'] === '1' ? 'theme-dark' : '' ?>">
+  <!-- Shared site header and primary navigation. -->
   <header class="site-header">
     <a class="brand" href="index.php">
       <?php if ($logoImage !== ''): ?>
@@ -84,6 +88,7 @@ if ($galleryNotFound) {
   </header>
 
   <main>
+    <!-- Render exactly one public view based on the route and validated database result. -->
     <?php if ($legalPage): ?>
       <section class="legal-page">
         <p class="eyebrow">INFORMATION</p>
