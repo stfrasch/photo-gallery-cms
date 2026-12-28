@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /
+
+# Public pages and the files they need to render
+Allow: /$
+Allow: /index.php
+Allow: /assets/
